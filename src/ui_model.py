@@ -22,7 +22,7 @@ def task_state(row,now,running=False,monitor_only=False):
     if status=='pending':
         if row.get('pending_note'):return row['pending_note']
         if row.get('scheduled_at') is None:return '等待安排'
-        if row['scheduled_at']<=now:return '到期，等待处理' if running and not monitor_only else '已到期，等待开启自动点赞'
+        if row['scheduled_at']<=now:return '已到期，排队补赞' if running and not monitor_only else '已到期，等待开启自动点赞'
         return '等待计划时间'
     return {'liked':'已点赞','submitted':'正在核对结果','uncertain':'结果待核对，不会自动重发',
         'unreadable':'点赞状态不明确，已跳过','already':'原有点赞，已跳过','observed':'仅监控记录',
@@ -34,7 +34,7 @@ def task_next(row,now,running=False,monitor_only=False):
         if when is None:return '开始后安排'
         if not running or monitor_only:return '等待开启自动点赞'
         seconds=int(when-now)
-        if seconds<=0:return '下一轮重试' if row.get('pending_note') else '下一轮处理'
+        if seconds<=0:return '排队重试' if row.get('pending_note') else '排队补赞'
         minutes=max(1,(seconds+59)//60)
         return f'{minutes//60}小时{minutes%60}分后' if minutes>=60 else f'{minutes}分钟后'
     if row['status']=='submitted':return '确认中，不重复提交'

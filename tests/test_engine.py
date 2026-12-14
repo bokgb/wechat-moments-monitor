@@ -151,13 +151,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(client.refresh()['feed_ids'],['101'])
         client.ensure_process=lambda:None
         self.assertEqual(client.find_models(['101','102']),{'101':0x10000})
-    def test_pending_older_than_latest_page_is_refetched_after_restart(self):
+    def test_old_pending_tasks_do_not_restart_homepage_history_scan(self):
         e=self.baseline()
         self.reader.rows.update({str(i):feed(i) for i in range(101,131)})
         e.ingest(list(self.reader.rows.values()));self.ledger.watermark('account-A',list(self.reader.rows))
         self.native.refreshes=[]
         e.fetch()
-        self.assertEqual(self.native.refreshes,['0','121','111'])
+        self.assertEqual(self.native.refreshes,['0'])
         self.assertEqual(self.native.sent,[])
     def refresh_failure(self):
         result={'code':70,'stage':13,'exception_code':0,'moment_like_enqueued':False,
@@ -358,7 +358,7 @@ class Tests(unittest.TestCase):
         self.native.refreshes=[];e.fetch()
         self.assertEqual(self.native.refreshes,['0'])
         e.clock=lambda:160;self.native.refreshes=[];e.fetch()
-        self.assertEqual(self.native.refreshes,['0','121','111'])
+        self.assertEqual(self.native.refreshes,['0'])
     def test_claim_rejects_early_or_unscheduled_tasks(self):
         self.ledger.record('timing',feed(101),'朋友','pending',detected_at=100,scheduled_at=160)
         self.assertFalse(self.ledger.claim_due('timing','101',159))

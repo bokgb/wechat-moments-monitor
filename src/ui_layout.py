@@ -319,6 +319,7 @@ class DashboardUI:
         self.retry_count.set(str(counts['retry']))
         self.attention.set(str(counts['attention']))
         group = GROUPS[self.overview_group.get()]
+        self.upcoming.heading('when',text={'waiting':'原计划点赞时间','retry':'下次重试时间','attention':'计划时间'}[group])
         rows = self.ledger.tasks(self.view_account, group, limit=8)
         selected = self.upcoming.selection()
         selected = selected[0] if selected else None

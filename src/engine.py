@@ -84,12 +84,10 @@ class Engine:
         return False
     def fetch(self):
         previous=int(self.ledger.account(self.account)['watermark']);cursor=self.normal_cursor;received=[]
-        pending=[row for row in self.ledger.pending(self.account,25,due_before=self.clock()) if not row.get('source_user')]
         if self.backfill_active:
             # A saved watermark must not stop an explicit time-range scan.
-            previous=min((int(row['id']) for row in pending),default=(1<<64)-1)
+            previous=(1<<64)-1
             cursor=self.backfill_cursor
-        elif pending:previous=min(previous,min(int(row['id']) for row in pending))
         self.fetch_complete=False;self.fetch_next_cursor=cursor
         covered=self.backfill_time_covered
         for page in range(12):
@@ -139,32 +137,43 @@ class Engine:
                 if planned is not None:timing+=f"，计划点赞 {datetime.fromtimestamp(planned,JST).strftime('%Y-%m-%d %H:%M:%S')}"
                 self.log(f'{label}：{suffix}（{timing}）。')
     def pending_rows(self):return self.ledger.pending(self.account,25,due_before=self.clock())
-    def process_pending(self):
-        if not self.config.auto_like:return
-        pending=self.pending_rows()
-        if not pending:return
+    def recover_models(self,pending):
         models=self.native.find_models([row['id'] for row in pending],self.alive)
         missing={row['id'] for row in pending}-models.keys()
-        # A saved plan may outlive the feed window returned from the homepage.
-        # Seek immediately before its ID instead of paging from the homepage
-        # forever. Bound extra requests; other due tasks must still get a turn.
+        # A homepage cursor does not guarantee that an older friend's post is
+        # returned. Resolve the stored author hash to the current contact and
+        # recover from that person's album. Never infer an author from a label.
+        authors={hashlib.sha256(user.encode()).hexdigest():user for user in self.reader.contacts}
         recovered=set();attempted=set()
         for row in pending:
             if row['id'] not in missing or row['id'] in recovered:continue
+            local=self.reader.get(row['id'])
+            if local and (local['liked'] or local['like_flag']!='0' or local['own']):continue
             if len(attempted)>=3:break
             if not self.alive():raise Cancelled()
             attempted.add(row['id'])
             self.phase('recovering',f"正在补取 {row['label']} 的旧动态，其他计划会继续处理。")
             if int(row['id'])<(1<<64)-1:
                 try:
-                    result=(self.native.refresh_user(row['source_user'],str(int(row['id'])+1),self.alive)
-                        if row.get('source_user') else self.native.refresh(str(int(row['id'])+1),self.alive))
+                    user=row.get('source_user') or authors.get(row['author'])
+                    if user and hasattr(self.native,'refresh_user'):
+                        result=self.native.refresh_user(user,str(int(row['id'])+1),self.alive)
+                        if row['id'] not in {str(value) for value in result.get('feed_ids',[])}:
+                            # Some album cursor requests omit a visible recent
+                            # post. A fresh first page can still return it.
+                            result=self.native.refresh_user(user,'0',self.alive)
+                    elif not hasattr(self.native,'refresh_user'):
+                        result=self.native.refresh(str(int(row['id'])+1),self.alive)
+                    else:result={'feed_ids':[]}
                 except RefreshUnavailable as exc:
                     retry=self.clock()+1800
                     self.ledger.defer_pending(self.account,row['id'],retry,'旧动态补取请求失败')
                     self.log(f"{row['label']}：{exc}；保留原计划，{datetime.fromtimestamp(retry,JST).strftime('%Y-%m-%d %H:%M:%S')} 重试，不中断正常监控。")
-                    # Don't issue further optional requests in the same cycle.
-                    break
+                    # A failed album response must not hold up other friends.
+                    # Stop optional requests for a transport failure only.
+                    if exc.result.get('transport_code') not in (0,None):break
+                    continue
+                if hasattr(self.reader,'refresh_snapshot'):self.reader.refresh_snapshot()
                 returned={str(value) for value in result.get('feed_ids',[])}
                 # Only use a model returned by this verified native refresh.
                 found=self.native.find_models(list(missing & returned),self.alive)
@@ -177,6 +186,12 @@ class Engine:
         missing={row['id'] for row in pending}-models.keys()
         if missing-self.waiting_models:self.log(f'{len(missing)} 条到期计划等待后台补取；暂未取到的每 30 分钟重试，其他计划继续处理。')
         self.waiting_models=missing
+        return models
+    def process_pending(self):
+        if not self.config.auto_like:return
+        pending=self.pending_rows()
+        if not pending:return
+        models=self.recover_models(pending)
         excluded=self.reader.excluded_users(self.config.excluded)
         for row in pending:
             if not self.alive():raise Cancelled()

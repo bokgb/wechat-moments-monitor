@@ -41,7 +41,7 @@ class Tests(unittest.TestCase):
         row=self.record(1)
         self.assertIn('等待开启',task_next(row,200,running=False))
         self.assertIn('等待开启',task_state(row,200,running=True,monitor_only=True))
-        self.assertEqual(task_next(row,200,running=True),'下一轮处理')
+        self.assertEqual(task_next(row,200,running=True),'排队补赞')
     def test_retry_countdown_uses_retry_time_not_old_original_schedule(self):
         self.record(1);self.ledger.defer_pending('A','1',2000,'等待补取');row=self.ledger.get('A','1')
         self.assertEqual(task_next(row,200,running=True),'30分钟后')
