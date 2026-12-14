@@ -2,6 +2,8 @@
 
 自动给新朋友圈点赞，也能为指定好友补赞。后台运行，不占用鼠标键盘。
 
+**运行不使用 AI，无需 AI API Key，不消耗模型 Token。**
+
 **当前版本 v1.22 · Windows 64 位 · 适配微信 4.2.1.11**
 
 [下载 Windows 程序](https://github.com/bokgb/wechat-moments-monitor/releases/download/v1.22/wechat-moments-monitor-v1.22-windows-x64.zip) · [查看更新说明](https://github.com/bokgb/wechat-moments-monitor/releases/tag/v1.22)
